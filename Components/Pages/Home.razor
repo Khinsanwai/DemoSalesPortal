@@ -1,0 +1,43 @@
+@page "/"
+@using System.Security.Claims
+
+<PageTitle>Home</PageTitle>
+
+<AuthorizeView>
+    <Authorized>
+        <h1>Hello, @context.User.Identity?.Name!</h1>
+
+        <p>Welcome to the Sales Portal.</p>
+
+        <nav style="margin:15px 0;">
+            <a href="/resource-scopes" style="display:inline-block;padding:10px 20px;background:#007bff;color:white;text-decoration:none;border-radius:5px;font-weight:500;">
+                View API Resource Scopes
+            </a>
+        </nav>
+
+        <h2>Authentication Information (from WSO2 Token)</h2>
+
+        <table style="max-width:600px;border-collapse:collapse;width:100%;">
+            <thead>
+                <tr>
+                    <th style="text-align:left;padding:8px;border-bottom:2px solid #ddd;">Claim Type</th>
+                    <th style="text-align:left;padding:8px;border-bottom:2px solid #ddd;">Value</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var claim in context.User.Claims)
+                {
+                    <tr>
+                        <td style="padding:8px;border-bottom:1px solid #eee;">@claim.Type</td>
+                        <td style="padding:8px;border-bottom:1px solid #eee;">@claim.Value</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </Authorized>
+    <NotAuthorized>
+        <div style="display:flex;align-items:center;justify-content:center;height:100vh;font-family:sans-serif;">
+            <p>Authenticating...</p>
+        </div>
+    </NotAuthorized>
+</AuthorizeView>

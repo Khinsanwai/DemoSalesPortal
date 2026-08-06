@@ -1,0 +1,220 @@
+@page "/resource-scopes"
+@using System.Security.Claims
+@using System.Text.Json
+@inject RolePermissionService RolePermissionService
+
+<PageTitle>Resource Scopes</PageTitle>
+
+<AuthorizeView>
+    <Authorized>
+        <div style="max-width:900px;margin:20px auto;font-family:sans-serif;">
+            <h1>API Resource Scopes (RBAC)</h1>
+            <p style="color:#666;">Role-based permissions fetched from Shell Management Portal.</p>
+
+            @* ===== Role Permissions from SMP API ===== *@
+            @if (isLoadingPermissions)
+            {
+                <div style="padding:20px;text-align:center;color:#666;">Loading role permissions...</div>
+            }
+            else if (rolePermissions.Any())
+            {
+                var grouped = rolePermissions.GroupBy(p => p.RoleName).OrderBy(g => g.Key);
+                <div style="margin:20px 0;">
+                    <h3>Role Permissions (@rolePermissions.Count permissions across @grouped.Count() roles)</h3>
+                    @foreach (var group in grouped)
+                    {
+                        <div style="margin:15px 0;border:1px solid #ddd;border-radius:6px;overflow:hidden;">
+                            <div style="background:#007bff;color:white;padding:10px 15px;font-weight:600;">
+                                @group.Key
+                            </div>
+                            <table style="width:100%;border-collapse:collapse;">
+                                <thead>
+                                    <tr style="background-color:#f5f5f5;">
+                                        <th style="text-align:left;padding:10px 15px;border-bottom:1px solid #ddd;">Scope Name</th>
+                                        <th style="text-align:left;padding:10px 15px;border-bottom:1px solid #ddd;">Display</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var perm in group)
+                                    {
+                                        <tr style="border-bottom:1px solid #eee;">
+                                            <td style="padding:10px 15px;">
+                                                <code style="background:#f0f0f0;padding:4px 8px;border-radius:4px;">@perm.ScopeName</code>
+                                            </td>
+                                            <td style="padding:10px 15px;">@perm.Display</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                </div>
+            }
+            else if (!string.IsNullOrEmpty(permissionError))
+            {
+                <div style="margin:20px 0;padding:15px;background:#fff3cd;border:1px solid #ffc107;border-radius:6px;color:#856404;">
+                    <strong>Could not load role permissions:</strong> @permissionError
+                </div>
+            }
+            else
+            {
+                <div style="margin:20px 0;padding:15px;background:#e2e3e5;border:1px solid #d6d8db;border-radius:6px;color:#383d41;">
+                    No role permissions found for your account.
+                </div>
+            }
+
+            @* ===== Scope & Permission Claims from Token ===== *@
+            @{
+                var allClaims = context.User.Claims.ToList();
+                var scopeRelatedClaims = allClaims
+                    .Where(c => c.Type.Contains("scope", StringComparison.OrdinalIgnoreCase)
+                             || c.Type.Contains("permission", StringComparison.OrdinalIgnoreCase)
+                             || c.Type.Contains("resource", StringComparison.OrdinalIgnoreCase)
+                             || c.Type.Contains("role", StringComparison.OrdinalIgnoreCase)
+                             || c.Type.Contains("access", StringComparison.OrdinalIgnoreCase))
+                    .Where(c => c.Type != "access_token") // hide the raw token from display
+                    .ToList();
+            }
+
+            @if (scopeRelatedClaims.Any())
+            {
+                <div style="margin:20px 0;">
+                    <h3>Scope & Permission Claims from Token (@scopeRelatedClaims.Count)</h3>
+                    <table style="width:100%;border-collapse:collapse;margin-top:10px;">
+                        <thead>
+                            <tr style="background-color:#f5f5f5;">
+                                <th style="text-align:left;padding:12px;border-bottom:2px solid #ddd;">Claim Type</th>
+                                <th style="text-align:left;padding:12px;border-bottom:2px solid #ddd;">Value</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var claim in scopeRelatedClaims)
+                            {
+                                <tr style="border-bottom:1px solid #eee;">
+                                    <td style="padding:10px;font-weight:500;">@claim.Type</td>
+                                    <td style="padding:10px;">
+                                        @if (IsJson(claim.Value))
+                                        {
+                                            <pre style="background:#f5f5f5;padding:10px;border-radius:4px;margin:0;white-space:pre-wrap;word-break:break-all;">@FormatJson(claim.Value)</pre>
+                                        }
+                                        else
+                                        {
+                                            <code style="background:#f0f0f0;padding:4px 8px;border-radius:4px;">@claim.Value</code>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+
+            @* ===== All Token Claims (debug) ===== *@
+            <div style="margin-top:30px;">
+                <h3>All Token Claims (@allClaims.Count)</h3>
+                <p style="color:#666;font-size:14px;">Complete list of all claims in your token for debugging.</p>
+                <table style="width:100%;border-collapse:collapse;margin-top:10px;">
+                    <thead>
+                        <tr style="background-color:#f5f5f5;">
+                            <th style="text-align:left;padding:12px;border-bottom:2px solid #ddd;">#</th>
+                            <th style="text-align:left;padding:12px;border-bottom:2px solid #ddd;">Claim Type</th>
+                            <th style="text-align:left;padding:12px;border-bottom:2px solid #ddd;">Value</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @for (int i = 0; i < allClaims.Count; i++)
+                        {
+                            <tr style="border-bottom:1px solid #eee;">
+                                <td style="padding:10px;">@(i + 1)</td>
+                                <td style="padding:10px;font-weight:500;">@allClaims[i].Type</td>
+                                <td style="padding:10px;">
+                                    @if (allClaims[i].Type == "access_token")
+                                    {
+                                        <code style="background:#f0f0f0;padding:4px 8px;border-radius:4px;">[hidden - token stored for API calls]</code>
+                                    }
+                                    else if (IsJson(allClaims[i].Value))
+                                    {
+                                        <pre style="background:#f5f5f5;padding:10px;border-radius:4px;margin:0;white-space:pre-wrap;word-break:break-all;">@FormatJson(allClaims[i].Value)</pre>
+                                    }
+                                    else
+                                    {
+                                        <span>@allClaims[i].Value</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </Authorized>
+    <NotAuthorized>
+        <div style="display:flex;align-items:center;justify-content:center;height:100vh;font-family:sans-serif;">
+            <p>Authenticating...</p>
+        </div>
+    </NotAuthorized>
+</AuthorizeView>
+
+@code {
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthState { get; set; }
+
+    private List<RolePermission> rolePermissions = new();
+    private bool isLoadingPermissions = true;
+    private string? permissionError;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (AuthState is null) return;
+
+        var authState = await AuthState;
+        var user = authState.User;
+
+        if (user.Identity?.IsAuthenticated != true) return;
+
+        // Get the access token from claims (stored during login)
+        var accessToken = user.Claims.FirstOrDefault(c => c.Type == "access_token")?.Value;
+
+        if (string.IsNullOrEmpty(accessToken))
+        {
+            permissionError = "No access token found in claims. Please re-authenticate.";
+            isLoadingPermissions = false;
+            return;
+        }
+
+        try
+        {
+            rolePermissions = await RolePermissionService.GetCurrentUserPermissionsAsync(accessToken);
+        }
+        catch (Exception ex)
+        {
+            permissionError = ex.Message;
+        }
+        finally
+        {
+            isLoadingPermissions = false;
+        }
+    }
+
+    private bool IsJson(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return false;
+        value = value.Trim();
+        return (value.StartsWith("{") && value.EndsWith("}"))
+            || (value.StartsWith("[") && value.EndsWith("]"));
+    }
+
+    private string FormatJson(string json)
+    {
+        try
+        {
+            var options = new JsonSerializerOptions { WriteIndented = true };
+            var doc = JsonDocument.Parse(json);
+            return JsonSerializer.Serialize(doc, options);
+        }
+        catch
+        {
+            return json;
+        }
+    }
+}
