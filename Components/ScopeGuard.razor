@@ -1,0 +1,32 @@
+@using DemoSalesPortal.Services
+@inject ScopeAuthorizationService ScopeService
+
+@if (_isAuthorized)
+{
+    @ChildContent
+}
+else if (ShowUnauthorized)
+{
+    @UnauthorizedContent
+}
+
+@code {
+    [Parameter]
+    public string Scope { get; set; } = string.Empty;
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    [Parameter]
+    public RenderFragment? UnauthorizedContent { get; set; }
+
+    [Parameter]
+    public bool ShowUnauthorized { get; set; }
+
+    private bool _isAuthorized;
+
+    protected override void OnInitialized()
+    {
+        _isAuthorized = ScopeService.HasScope(Scope);
+    }
+}

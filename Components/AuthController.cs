@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Authentication;
+﻿using DemoSalesPortal.Services;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.IdentityModel.JsonWebTokens;
@@ -10,6 +11,29 @@ namespace DemoSalesPortal.Controllers
     [Route("api/[controller]")]
     public class AuthController : ControllerBase
     {
+        private readonly ScopeAuthorizationService _scopeService;
+
+        public AuthController(ScopeAuthorizationService scopeService)
+        {
+            _scopeService = scopeService;
+        }
+
+        /// <summary>
+        /// Get current user's scopes from token
+        /// </summary>
+        [HttpGet("scopes")]
+        public IActionResult GetScopes()
+        {
+            var scopes = _scopeService.GetUserScopes();
+            var accessToken = _scopeService.GetAccessToken();
+
+            return Ok(new
+            {
+                Scopes = scopes,
+                HasToken = !string.IsNullOrEmpty(accessToken)
+            });
+        }
+
         [HttpPost("login")]
         public async Task<IActionResult> Login([FromBody] LoginRequest request)
         {

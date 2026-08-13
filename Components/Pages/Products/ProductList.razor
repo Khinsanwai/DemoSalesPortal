@@ -1,0 +1,90 @@
+@page "/products"
+@rendermode InteractiveServer
+@inject ProductService ProductService
+@inject ScopeAuthorizationService ScopeService
+
+<PageTitle>Products</PageTitle>
+
+<div style="max-width:1000px;margin:20px auto;font-family:sans-serif;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
+        <h1 style="margin:0;">Products</h1>
+        @if (ScopeService.HasScope("Product:Write"))
+        {
+            <a href="/products/create" style="display:inline-block;padding:10px 20px;background:#28a745;color:white;text-decoration:none;border-radius:5px;font-weight:500;">
+                + Add Product
+            </a>
+        }
+    </div>
+
+    @if (isLoading)
+    {
+        <div style="padding:20px;text-align:center;color:#666;">Loading products...</div>
+    }
+    else if (products.Any())
+    {
+        <table style="width:100%;border-collapse:collapse;">
+            <thead>
+                <tr style="background-color:#f5f5f5;">
+                    <th style="text-align:left;padding:12px;border-bottom:2px solid #ddd;">Code</th>
+                    <th style="text-align:left;padding:12px;border-bottom:2px solid #ddd;">Name</th>
+                    <th style="text-align:right;padding:12px;border-bottom:2px solid #ddd;">Price</th>
+                    <th style="text-align:right;padding:12px;border-bottom:2px solid #ddd;">Quantity</th>
+                    <th style="text-align:center;padding:12px;border-bottom:2px solid #ddd;">Active</th>
+                    <th style="text-align:center;padding:12px;border-bottom:2px solid #ddd;">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var product in products)
+                {
+                    <tr style="border-bottom:1px solid #eee;">
+                        <td style="padding:10px 12px;">@product.ProductCode</td>
+                        <td style="padding:10px 12px;">@product.ProductName</td>
+                        <td style="padding:10px 12px;text-align:right;">@product.Price.ToString("N2")</td>
+                        <td style="padding:10px 12px;text-align:right;">@product.Quantity</td>
+                        <td style="padding:10px 12px;text-align:center;">
+                            @if (product.IsActive)
+                            {
+                                <span style="color:#28a745;font-weight:500;">Yes</span>
+                            }
+                            else
+                            {
+                                <span style="color:#dc3545;font-weight:500;">No</span>
+                            }
+                        </td>
+                        <td style="padding:10px 12px;text-align:center;">
+                            @if (ScopeService.HasScope("Product:Write"))
+                            {
+                                <a href="/products/edit/@product.ProductId" style="padding:5px 12px;background:#007bff;color:white;text-decoration:none;border-radius:4px;font-size:13px;margin-right:5px;">
+                                    Edit
+                                </a>
+                            }
+                            @if (ScopeService.HasScope("Product:Delete"))
+                            {
+                                <a href="/products/delete/@product.ProductId" style="padding:5px 12px;background:#dc3545;color:white;text-decoration:none;border-radius:4px;font-size:13px;">
+                                    Delete
+                                </a>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+    else
+    {
+        <div style="padding:30px;text-align:center;background:#f8f9fa;border-radius:6px;color:#666;">
+            No products found. Click <strong>+ Add Product</strong> to create one.
+        </div>
+    }
+</div>
+
+@code {
+    private List<Product> products = new();
+    private bool isLoading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        products = await ProductService.GetAllAsync();
+        isLoading = false;
+    }
+}

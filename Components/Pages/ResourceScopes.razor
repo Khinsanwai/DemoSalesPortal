@@ -1,7 +1,9 @@
 @page "/resource-scopes"
 @using System.Security.Claims
 @using System.Text.Json
+@using DemoSalesPortal.Authorization
 @inject RolePermissionService RolePermissionService
+@inject ScopeAuthorizationService ScopeService
 
 <PageTitle>Resource Scopes</PageTitle>
 
@@ -10,6 +12,23 @@
         <div style="max-width:900px;margin:20px auto;font-family:sans-serif;">
             <h1>API Resource Scopes (RBAC)</h1>
             <p style="color:#666;">Role-based permissions fetched from Shell Management Portal.</p>
+
+            @* ===== Product Scopes Check ===== *@
+            <div style="margin:20px 0;padding:15px;background:#e8f5e9;border:1px solid #4caf50;border-radius:6px;">
+                <h3 style="margin:0 0 15px 0;color:#2e7d32;">Product Scopes Status</h3>
+                <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px;">
+                    @foreach (var scope in ProductScopes.All)
+                    {
+                        var hasScope = ScopeService.HasScope(scope);
+                        <div style="padding:10px;background:@(hasScope ? "#c8e6c9" : "#ffcdd2");border-radius:4px;">
+                            <strong>@scope</strong>
+                            <span style="display:block;margin-top:5px;color:@(hasScope ? "#2e7d32" : "#c62828");">
+                                @(hasScope ? "✓ Available" : "✗ Not Available")
+                            </span>
+                        </div>
+                    }
+                </div>
+            </div>
 
             @* ===== Role Permissions from SMP API ===== *@
             @if (isLoadingPermissions)

@@ -1,0 +1,94 @@
+@page "/products/create"
+@rendermode InteractiveServer
+@inject ProductService ProductService
+@inject NavigationManager Navigation
+@inject ScopeAuthorizationService ScopeService
+
+<PageTitle>Create Product</PageTitle>
+
+<div style="max-width:600px;margin:20px auto;font-family:sans-serif;">
+    <h1>Create Product</h1>
+
+    @if (!ScopeService.HasScope("Product:Write"))
+    {
+        <div style="padding:20px;background:#f8d7da;border:1px solid #f5c6cb;border-radius:4px;color:#721c24;margin-bottom:15px;">
+            <strong>Access Denied:</strong> You do not have permission to create products. Required scope: Product:Write
+        </div>
+        <a href="/products" style="padding:10px 25px;background:#6c757d;color:white;text-decoration:none;border-radius:5px;font-weight:500;">
+            Back to Products
+        </a>
+        return;
+    }
+
+    <EditForm Model="product" OnValidSubmit="HandleSubmit" FormName="CreateProduct">
+        <DataAnnotationsValidator />
+        <ValidationSummary style="color:#dc3545;margin-bottom:15px;" />
+
+        <div style="margin-bottom:15px;">
+            <label style="display:block;margin-bottom:5px;font-weight:500;">Product Code *</label>
+            <InputText @bind-Value="product.ProductCode" style="width:100%;padding:10px;border:1px solid #ddd;border-radius:4px;box-sizing:border-box;" />
+        </div>
+
+        <div style="margin-bottom:15px;">
+            <label style="display:block;margin-bottom:5px;font-weight:500;">Product Name *</label>
+            <InputText @bind-Value="product.ProductName" style="width:100%;padding:10px;border:1px solid #ddd;border-radius:4px;box-sizing:border-box;" />
+        </div>
+
+        <div style="margin-bottom:15px;">
+            <label style="display:block;margin-bottom:5px;font-weight:500;">Description</label>
+            <InputTextArea @bind-Value="product.Description" style="width:100%;padding:10px;border:1px solid #ddd;border-radius:4px;box-sizing:border-box;height:80px;" />
+        </div>
+
+        <div style="display:flex;gap:15px;margin-bottom:15px;">
+            <div style="flex:1;">
+                <label style="display:block;margin-bottom:5px;font-weight:500;">Price *</label>
+                <InputNumber @bind-Value="product.Price" style="width:100%;padding:10px;border:1px solid #ddd;border-radius:4px;box-sizing:border-box;" />
+            </div>
+            <div style="flex:1;">
+                <label style="display:block;margin-bottom:5px;font-weight:500;">Quantity *</label>
+                <InputNumber @bind-Value="product.Quantity" style="width:100%;padding:10px;border:1px solid #ddd;border-radius:4px;box-sizing:border-box;" />
+            </div>
+        </div>
+
+        <div style="margin-bottom:20px;">
+            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+                <InputCheckbox @bind-Value="product.IsActive" />
+                <span style="font-weight:500;">Active</span>
+            </label>
+        </div>
+
+        @if (!string.IsNullOrEmpty(errorMessage))
+        {
+            <div style="padding:10px 15px;background:#f8d7da;border:1px solid #f5c6cb;border-radius:4px;color:#721c24;margin-bottom:15px;">
+                @errorMessage
+            </div>
+        }
+
+        <div style="display:flex;gap:10px;">
+            <button type="submit" style="padding:10px 25px;background:#28a745;color:white;border:none;border-radius:5px;font-weight:500;cursor:pointer;">
+                Save
+            </button>
+            <a href="/products" style="padding:10px 25px;background:#6c757d;color:white;text-decoration:none;border-radius:5px;font-weight:500;">
+                Cancel
+            </a>
+        </div>
+    </EditForm>
+</div>
+
+@code {
+    private Product product = new() { IsActive = true };
+    private string? errorMessage;
+
+    private async Task HandleSubmit()
+    {
+        try
+        {
+            await ProductService.CreateAsync(product);
+            Navigation.NavigateTo("/products");
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Error creating product: {ex.Message}";
+        }
+    }
+}
