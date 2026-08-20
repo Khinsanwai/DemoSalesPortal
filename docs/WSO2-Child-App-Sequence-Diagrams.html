@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Demo Sales Portal — WSO2 Child App Sequence Diagrams</title>
+  <script type="module">
+    import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
+    mermaid.initialize({ startOnLoad: true, theme: "neutral", securityLevel: "loose" });
+  </script>
+  <style>
+    :root { color-scheme: light; }
+    body {
+      font-family: Segoe UI, system-ui, sans-serif;
+      max-width: 1100px;
+      margin: 32px auto;
+      padding: 0 24px 48px;
+      color: #1a1a1a;
+      line-height: 1.45;
+    }
+    h1 { font-size: 1.6rem; margin-bottom: 0.25rem; }
+    h2 { font-size: 1.2rem; margin-top: 2.2rem; border-bottom: 1px solid #ddd; padding-bottom: 0.35rem; }
+    .meta { color: #555; font-size: 0.95rem; margin-bottom: 1.5rem; }
+    table { border-collapse: collapse; width: 100%; margin: 12px 0 24px; font-size: 0.95rem; }
+    th, td { border: 1px solid #ccc; padding: 8px 10px; text-align: left; vertical-align: top; }
+    th { background: #f4f4f4; }
+    .diagram { background: #fafafa; border: 1px solid #e2e2e2; border-radius: 6px; padding: 16px; overflow-x: auto; }
+    .actions { margin: 16px 0 24px; }
+    button {
+      font: inherit;
+      padding: 8px 14px;
+      cursor: pointer;
+      margin-right: 8px;
+    }
+    @media print {
+      .actions { display: none; }
+      .diagram { break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <h1>Demo Sales Portal — WSO2 Child App Sequence Diagrams</h1>
+  <p class="meta">
+    Source: DemoSalesPortal (child app) + Shell Management Portal + WSO2 Identity Server.<br />
+    Generated from the live iframe handshake, cookie session, and Product scope APIs.
+  </p>
+  <div class="actions">
+    <button type="button" onclick="window.print()">Print / Save as PDF</button>
+  </div>
+
+  <h2>1. Child-app handshake (iframe)</h2>
+  <p>
+    The child does not start its own WSO2 login in this path. The parent already holds the WSO2 access token
+    and passes it with <code>postMessage</code>.
+  </p>
+  <div class="diagram">
+    <pre class="mermaid">
+sequenceDiagram
+    autonumber
+    actor User
+    participant Shell as Shell Management Portal (parent)
+    participant WSO2 as WSO2 Identity Server (localhost:9443)
+    participant ChildJS as authenticate.js (iframe)
+    participant ChildAPI as DemoSalesPortal /api/auth/login
+    participant Cookie as Cookie auth (SameSite=None)
+
+    User->>Shell: Open portal (already signed in)
+    Shell->>WSO2: OIDC / token already obtained
+    WSO2-->>Shell: Access token + scopes (Product:Read/List/Write/Delete, ...)
+    Shell->>ChildJS: Load child in iframe
+
+    alt cookie child_auth_done=1 already set
+        ChildJS-->>ChildJS: Skip handshake
+    else first load
+        loop up to 10 times, every 500ms
+            ChildJS->>Shell: postMessage { type: child_ready }
+        end
+        Shell->>ChildJS: postMessage { type: access_token, token }
+        ChildJS->>ChildAPI: POST /api/auth/login { accessToken }
+        ChildAPI->>ChildAPI: Read JWT claims (scope, groups, ...)
+        ChildAPI->>Cookie: SignInAsync (cookie session + access_token claim)
+        Cookie-->>ChildAPI: Set-Cookie
+        ChildAPI-->>ChildJS: 200 { success: true }
+        ChildJS->>ChildJS: Set cookie child_auth_done=1
+        ChildJS->>ChildJS: window.location.reload()
+    end
+    </pre>
+  </div>
+
+  <h2>2. Scoped product call (after handshake)</h2>
+  <p>
+    After reload, Blazor pages use the cookie identity. UI hides actions without a scope;
+    APIs enforce the same scopes with <code>[RequireScope]</code>.
+  </p>
+  <div class="diagram">
+    <pre class="mermaid">
+sequenceDiagram
+    autonumber
+    actor User
+    participant UI as Blazor pages (ProductList / Create / ...)
+    participant ScopeSvc as ScopeAuthorizationService
+    participant API as ProductsController
+    participant AuthZ as HasScopeHandler
+    participant DB as SQL Server (SMPortal)
+
+    User->>UI: Open Products
+    UI->>ScopeSvc: HasScope(Product:List / Write / Delete)
+    ScopeSvc->>ScopeSvc: Read scope claims from cookie identity
+    alt missing scope
+        ScopeSvc-->>UI: Hide / block UI (ScopeGuard)
+    else has scope
+        UI->>API: GET/POST/PUT/DELETE /api/products
+        API->>AuthZ: RequireScope(Product:List|Read|Write|Delete)
+        AuthZ->>AuthZ: Match claim scope / scp / wso2 scopes
+        alt scope present
+            API->>DB: CRUD via ProductService
+            DB-->>API: Result
+            API-->>UI: 200 / 201 / 204
+        else scope missing
+            AuthZ-->>API: Fail
+            API-->>UI: 403
+        end
+    end
+    </pre>
+  </div>
+
+  <h2>3. Optional standalone OIDC (outside iframe)</h2>
+  <p>
+    Configured in <code>Program.cs</code> against WSO2 (<code>/oauth2/oidcdiscovery</code>, callback <code>/signin-oidc</code>).
+    Used when opening the child app directly, not inside the parent iframe.
+  </p>
+  <div class="diagram">
+    <pre class="mermaid">
+sequenceDiagram
+    autonumber
+    actor User
+    participant Child as DemoSalesPortal
+    participant WSO2 as WSO2 Identity Server
+    participant Cookie as Cookie auth
+
+    User->>Child: Open https://localhost:7273 (not in iframe)
+    Child->>WSO2: OIDC authorization code (openid, profile, email, groups, roles, API scopes)
+    WSO2-->>User: Login / consent
+    User->>WSO2: Authenticate
+    WSO2->>Child: Redirect /signin-oidc with code
+    Child->>WSO2: Exchange code for tokens
+    WSO2-->>Child: ID token + access token
+    Child->>Cookie: Sign in (SaveTokens)
+    Cookie-->>User: Authenticated session
+    </pre>
+  </div>
+
+  <h2>4. Role permissions from Shell (Resource Scopes page)</h2>
+  <p>
+    The Resource Scopes page can also call the Shell Management Portal with the stored Bearer token.
+  </p>
+  <div class="diagram">
+    <pre class="mermaid">
+sequenceDiagram
+    autonumber
+    actor User
+    participant Page as ResourceScopes.razor
+    participant ScopeSvc as ScopeAuthorizationService
+    participant ShellAPI as Shell Management Portal<br/>/api/v1/rolepermission/GetByCurrentUser
+    participant WSO2 as WSO2 scopes (in cookie claims)
+
+    User->>Page: Open Resource Scopes
+    Page->>ScopeSvc: GetAccessToken() + HasScope(Product:*)
+    ScopeSvc-->>Page: Token + local scope flags
+    Page->>ShellAPI: GET GetByCurrentUser Authorization Bearer access_token
+    ShellAPI-->>Page: RoleName, ScopeName, Display
+    Page->>WSO2: Compare token claims vs Product:Read/List/Write/Delete
+    Page-->>User: Show available vs missing scopes
+    </pre>
+  </div>
+
+  <h2>Participants</h2>
+  <table>
+    <thead>
+      <tr><th>Piece</th><th>Role</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>Shell (<code>https://localhost:7203</code>)</td><td>Parent; holds WSO2 token; sends <code>access_token</code></td></tr>
+      <tr><td>Child (<code>authenticate.js</code>)</td><td><code>child_ready</code> → receive token → <code>POST /api/auth/login</code></td></tr>
+      <tr><td>WSO2 IS (<code>https://localhost:9443</code>)</td><td>Issues JWT with API scopes</td></tr>
+      <tr><td>Cookie</td><td>Session in cross-origin iframe (<code>SameSite=None; Secure</code>)</td></tr>
+      <tr><td>Product APIs</td><td><code>Product:List</code>, <code>Product:Read</code>, <code>Product:Write</code>, <code>Product:Delete</code></td></tr>
+    </tbody>
+  </table>
+
+  <p class="meta">
+    Note: <code>/api/auth/login</code> currently reads the JWT; it does not yet validate signature/issuer against WSO2.
+  </p>
+</body>
+</html>
